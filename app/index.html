@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta
+    name="description"
+    content="Aprende conceptos clave de redes neuronales con teoría, ejemplos y ejercicios interactivos en una sola página."
+  >
+  <title>NeuroLab | Aprende Redes Neuronales</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero" id="inicio">
+      <nav class="topbar">
+        <a class="brand" href="#inicio">
+          <span class="brand-mark">NL</span>
+          <span class="brand-copy">
+            <strong>NeuroLab</strong>
+            <small>Fundamentos de redes neuronales</small>
+          </span>
+        </a>
+        <div class="topbar-links">
+          <a href="#temario">Temario</a>
+          <a href="#explorador">Conceptos</a>
+          <a href="#quiz">Practica</a>
+        </div>
+      </nav>
+
+      <section class="hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Curso interactivo y estático listo para AWS</p>
+          <h1>Aprende redes neuronales con teoría clara y ejercicios dentro de la misma página.</h1>
+          <p class="hero-text">
+            Este proyecto explica los conceptos esenciales de redes neuronales desde cero:
+            neuronas, capas, funciones de activación, entrenamiento, backpropagation y buenas prácticas.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#explorador">Empezar a aprender</a>
+            <a class="button button-secondary" href="#quiz">Resolver preguntas</a>
+          </div>
+          <ul class="hero-highlights">
+            <li>Contenido en español</li>
+            <li>Interactividad con JavaScript puro</li>
+            <li>Sin backend ni dependencias de build</li>
+          </ul>
+        </div>
+
+        <aside class="hero-panel" aria-label="Resumen visual del curso">
+          <div class="panel-card panel-primary">
+            <span class="panel-label">Ruta de aprendizaje</span>
+            <strong>6 conceptos esenciales</strong>
+            <p>Explora cada tema en orden o salta directamente al que necesites estudiar.</p>
+          </div>
+          <div class="panel-grid">
+            <article class="panel-card">
+              <span class="panel-number">01</span>
+              <h2>Fundamentos</h2>
+              <p>Qué es una red neuronal y por qué funciona.</p>
+            </article>
+            <article class="panel-card">
+              <span class="panel-number">02</span>
+              <h2>Aprendizaje</h2>
+              <p>Cómo ajusta pesos y reduce errores.</p>
+            </article>
+            <article class="panel-card">
+              <span class="panel-number">03</span>
+              <h2>Practica</h2>
+              <p>Responde preguntas y revisa tus resultados.</p>
+            </article>
+          </div>
+        </aside>
+      </section>
+    </header>
+
+    <main>
+      <section class="section" id="temario">
+        <div class="section-heading">
+          <p class="eyebrow">Temario</p>
+          <h2>Qué vas a aprender</h2>
+          <p>
+            La página está organizada para que primero entiendas la teoría y luego verifiques tu comprensión
+            con selección de opciones dentro del mismo sitio.
+          </p>
+        </div>
+
+        <div class="syllabus-grid">
+          <article class="syllabus-card">
+            <span>1</span>
+            <h3>Qué es una red neuronal</h3>
+            <p>Idea general, inspiración biológica y diferencia frente a programación tradicional.</p>
+          </article>
+          <article class="syllabus-card">
+            <span>2</span>
+            <h3>Neuronas, pesos y sesgo</h3>
+            <p>Cómo se transforma una entrada en una salida usando parámetros ajustables.</p>
+          </article>
+          <article class="syllabus-card">
+            <span>3</span>
+            <h3>Capas y propagación</h3>
+            <p>Entrada, capas ocultas y salida trabajando juntas para detectar patrones.</p>
+          </article>
+          <article class="syllabus-card">
+            <span>4</span>
+            <h3>Funciones de activación</h3>
+            <p>Por qué la no linealidad permite resolver problemas más complejos.</p>
+          </article>
+          <article class="syllabus-card">
+            <span>5</span>
+            <h3>Entrenamiento y backpropagation</h3>
+            <p>Proceso de error, gradiente y actualización de pesos.</p>
+          </article>
+          <article class="syllabus-card">
+            <span>6</span>
+            <h3>Overfitting y generalización</h3>
+            <p>Cómo evitar que el modelo memorice y falle con datos nuevos.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section explorer-section" id="explorador">
+        <div class="section-heading">
+          <p class="eyebrow">Explorador interactivo</p>
+          <h2>Selecciona un concepto y estudia su teoría</h2>
+          <p>
+            Usa los botones para cambiar de tema. El panel de la derecha mostrará explicación,
+            ejemplo y puntos clave.
+          </p>
+        </div>
+
+        <div class="explorer-layout">
+          <div class="topic-list" id="topicList" role="tablist" aria-label="Lista de conceptos"></div>
+          <article class="topic-detail" id="topicDetail" aria-live="polite">
+            <span class="topic-tag" id="topicTag"></span>
+            <h3 id="topicTitle"></h3>
+            <p id="topicIntro"></p>
+            <div class="detail-block">
+              <h4>Explicación</h4>
+              <p id="topicTheory"></p>
+            </div>
+            <div class="detail-block">
+              <h4>Ejemplo sencillo</h4>
+              <p id="topicExample"></p>
+            </div>
+            <div class="detail-block">
+              <h4>Ideas clave</h4>
+              <ul id="topicBullets"></ul>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section insight-section">
+        <div class="insight-card">
+          <div>
+            <p class="eyebrow">Mapa mental</p>
+            <h2>Cómo se conectan los conceptos</h2>
+          </div>
+          <div class="insight-flow" aria-label="Flujo de aprendizaje">
+            <span>Datos de entrada</span>
+            <span>Pesos y sesgo</span>
+            <span>Activación</span>
+            <span>Error</span>
+            <span>Ajuste</span>
+            <span>Predicción</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section quiz-section" id="quiz">
+        <div class="section-heading">
+          <p class="eyebrow">Evaluación</p>
+          <h2>Selecciona la opción correcta</h2>
+          <p>
+            Responde las preguntas para comprobar si entendiste la teoría. Al final verás tu puntaje
+            y una recomendación automática.
+          </p>
+        </div>
+
+        <form class="quiz-form" id="quizForm"></form>
+
+        <div class="quiz-actions">
+          <button class="button button-primary" type="button" id="gradeButton">Calificar respuestas</button>
+          <button class="button button-secondary" type="button" id="resetButton">Reiniciar</button>
+        </div>
+
+        <div class="result-card" id="resultCard" aria-live="polite">
+          <div class="result-score">
+            <span>Tu progreso</span>
+            <strong id="scoreValue">0%</strong>
+          </div>
+          <div class="progress-bar" aria-hidden="true">
+            <span id="progressFill"></span>
+          </div>
+          <p id="resultMessage">Aun no has evaluado tus respuestas.</p>
+        </div>
+      </section>
+
+      <section class="section glossary-section">
+        <div class="section-heading">
+          <p class="eyebrow">Glosario rápido</p>
+          <h2>Términos importantes</h2>
+          <p>Estas definiciones cortas te ayudan a repasar antes de terminar.</p>
+        </div>
+
+        <div class="glossary-grid">
+          <details>
+            <summary>Epoch</summary>
+            <p>Una vuelta completa del modelo por todos los datos de entrenamiento.</p>
+          </details>
+          <details>
+            <summary>Loss</summary>
+            <p>Medida numérica del error entre la predicción del modelo y el valor real esperado.</p>
+          </details>
+          <details>
+            <summary>Gradiente</summary>
+            <p>Indica cuánto y hacia dónde deben cambiar los pesos para reducir el error.</p>
+          </details>
+          <details>
+            <summary>Dataset</summary>
+            <p>Conjunto de datos usado para entrenar, validar y probar una red neuronal.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Proyecto estático de aprendizaje sobre redes neuronales. Listo para subir a AWS S3 o CloudFront.</p>
+    </footer>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

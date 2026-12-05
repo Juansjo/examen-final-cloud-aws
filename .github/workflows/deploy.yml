@@ -1,0 +1,131 @@
+name: Deploy Infraestructura AWS
+
+on:
+  push:
+    branches: [main]          # solo main despliega
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  SUFIJO: Juan-Diego-Arevalo-Arevalo-0191983_Juan-Jose-Perez-Gomez-0191923          # Nombre-Apellido (sin tildes ni espacios). En pareja: Juan-Perez-<Nombre>-<Apellido>
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'   # doble candado: aunque lo lancen a mano desde otra rama, no corre
+    environment: production               # environment con regla "solo rama main"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # Solo si usan credenciales temporales (AWS Academy / Learner Lab):
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validar las plantillas
+        run: |
+          for T in templates/*.yml; do
+            echo "Validando $T"
+            aws cloudformation validate-template --template-body file://$T > /dev/null
+          done
+
+      - name: Limpiar stacks fallidos (si quedaron en ROLLBACK_COMPLETE)
+        run: |
+          for S in S3 IAM SecurityGroups EC2 ALB-ASG Automation; do
+            STATUS=$(aws cloudformation describe-stacks --stack-name $S-$SUFIJO \
+              --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "NO_EXISTE")
+            echo "$S-$SUFIJO: $STATUS"
+            if [ "$STATUS" = "ROLLBACK_COMPLETE" ]; then
+              aws cloudformation delete-stack --stack-name $S-$SUFIJO
+              aws cloudformation wait stack-delete-complete --stack-name $S-$SUFIJO
+            fi
+          done
+
+      - name: Obtener VPC, subredes y nombre del bucket
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          VPC_ID=$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text)
+          SUBNETS=$(aws ec2 describe-subnets \
+            --filters Name=vpc-id,Values=$VPC_ID Name=default-for-az,Values=true \
+                      Name=availability-zone,Values=${AWS_REGION}a,${AWS_REGION}b \
+            --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
+          SUBNET_1=$(echo $SUBNETS | cut -d',' -f1)
+          BUCKET="examen-final-cloud"
+          echo "VPC_ID=$VPC_ID"       >> $GITHUB_ENV
+          echo "SUBNETS=$SUBNETS"     >> $GITHUB_ENV
+          echo "SUBNET_1=$SUBNET_1"   >> $GITHUB_ENV
+          echo "BUCKET=$BUCKET"       >> $GITHUB_ENV
+          echo "VPC: $VPC_ID | Subredes: $SUBNETS | Bucket: $BUCKET"
+
+      - name: Deploy S3 Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/s3.yml \
+            --stack-name S3-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO NombreBucket=$BUCKET \
+            --no-fail-on-empty-changeset
+
+      - name: Subir aplicacion web y crear carpetas de logs
+        run: |
+          cd app && zip -r ../app.zip . && cd ..
+          aws s3 cp app.zip s3://$BUCKET/app/app.zip
+          aws s3api put-object --bucket $BUCKET --key logs/deploy/
+          aws s3api put-object --bucket $BUCKET --key logs/debug/
+          aws s3 ls s3://$BUCKET --recursive
+
+      - name: Deploy IAM Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/iam.yml \
+            --stack-name IAM-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --no-fail-on-empty-changeset
+
+      - name: Deploy Security Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/security.yml \
+            --stack-name SecurityGroups-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO VpcId=$VPC_ID \
+            --no-fail-on-empty-changeset
+
+      - name: Deploy EC2 Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/ec2.yml \
+            --stack-name EC2-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO SubnetId=$SUBNET_1 \
+            --no-fail-on-empty-changeset
+
+      - name: Deploy ALB-ASG Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/alb-asg.yml \
+            --stack-name ALB-ASG-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO VpcId=$VPC_ID SubnetIds=$SUBNETS \
+            --no-fail-on-empty-changeset
+
+      - name: Deploy Automation Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file templates/automation.yml \
+            --stack-name Automation-$SUFIJO \
+            --parameter-overrides Sufijo=$SUFIJO \
+            --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset
+
+      - name: Mostrar Outputs
+        run: |
+          for S in S3 IAM SecurityGroups EC2 ALB-ASG Automation; do
+            echo "===== $S-$SUFIJO ====="
+            aws cloudformation describe-stacks --stack-name $S-$SUFIJO \
+              --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
+          done

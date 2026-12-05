@@ -1,0 +1,273 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Stack 5 - Balanceo y Escalabilidad. ALB + Target Group + Launch Template + Auto Scaling Group (2 AZ) + Warm Pool.
+
+Parameters:
+ Sufijo:
+  Type: String
+  Description: Identificador del proyecto y los integrantes
+  Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Minimo 2 subredes publicas en AZ distintas.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  NombreEstudiante:
+    Type: String
+    Default: Juan Diego Arevalo Arevalo y Juan Jose Perez Gomez
+  CodigoEstudiante:
+    Type: String
+    Default: '0191983-0191923'
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Juansjo/examen-final-cloud-aws.git
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+
+  # ---------------- Launch Template (version 1) ----------------
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub LT-${Sufijo}
+      VersionDescription: v1 - version inicial
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Arn: { 'Fn::ImportValue': !Sub '${Sufijo}-InstanceProfileArn' }
+        SecurityGroupIds:
+          - { 'Fn::ImportValue': !Sub '${Sufijo}-ASGSG' }
+        MetadataOptions:
+          HttpTokens: required
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Proyecto
+                Value: Examen-Final-Cloud
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              # ---------- 1. Script de despliegue (se ejecuta en CADA arranque) ----------
+              cat > /usr/local/bin/deploy-app.sh <<'SCRIPT'
+              #!/bin/bash
+              APP_VERSION="v1"
+              ORIGEN="ASG"
+              BUCKET="${BucketName}"
+              REGION="${AWS::Region}"
+              DEPLOY_LOG=/var/log/app-deploy.log
+              DEBUG_LOG=/var/log/app-debug.log
+              exec > >(tee -a $DEBUG_LOG) 2>&1
+              set -x
+              log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a $DEPLOY_LOG; }
+
+              TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+              meta() { curl -s -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/$1"; }
+              INSTANCE_ID=$(meta instance-id)
+              AZ=$(meta placement/availability-zone)
+              PRIVATE_IP=$(meta local-ipv4)
+              log "INICIO | origen=$ORIGEN | version=$APP_VERSION | instancia=$INSTANCE_ID | AZ=$AZ | ip_privada=$PRIVATE_IP"
+
+              log "Instalando Apache y unzip"
+              dnf install -y httpd unzip
+              systemctl enable --now httpd
+
+              log "Descargando s3://$BUCKET/app/app.zip"
+              if aws s3 cp "s3://$BUCKET/app/app.zip" /tmp/app.zip --region "$REGION"; then
+                rm -rf /var/www/html/*
+                unzip -o /tmp/app.zip -d /var/www/html
+                RESULTADO="OK"
+                log "Aplicacion descomprimida y publicada en /var/www/html"
+              else
+                RESULTADO="ERROR"
+                log "ERROR: no se pudo descargar app.zip"
+                echo "<h1>Error descargando la aplicacion desde S3</h1>" > /var/www/html/index.html
+              fi
+
+              # Pequena espera para que la red y la IP publica esten listas
+              sleep 30
+              PUBLIC_IP=$(meta public-ipv4)
+              FECHA=$(date '+%Y-%m-%d %H:%M:%S %Z')
+              cat > /var/www/html/status.html <<EOF
+              <!DOCTYPE html>
+              <html lang="es">
+              <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Status | ${NombreEstudiante}</title>
+                <style>
+                  * { box-sizing: border-box; }
+                  body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif;
+                         background: linear-gradient(135deg, #0b1d33, #12395c);
+                         color: #e6edf5; min-height: 100vh; display: flex;
+                         align-items: center; justify-content: center; padding: 24px; }
+                  .card { background: rgba(255,255,255,0.06); border: 1px solid #2f5d85;
+                          border-radius: 16px; padding: 32px 40px; max-width: 680px; width: 100%; }
+                  .tag { display: inline-block; background: #ff9900; color: #111; font-weight: 700;
+                         font-size: 12px; padding: 4px 10px; border-radius: 20px; letter-spacing: 1px; }
+                  h1 { color: #ffb84d; margin: 16px 0 4px; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+                  td { padding: 8px 10px; border-bottom: 1px solid #2f5d85; }
+                  td:first-child { color: #9cc3e6; width: 45%; }
+                  a { color: #ffb84d; }
+                  footer { margin-top: 20px; font-size: 13px; color: #8aa4bd; }
+                </style>
+              </head>
+              <body>
+                <div class="card">
+                  <span class="tag">CLOUD COMPUTING · UFPSO</span>
+                  <h1>Estado del despliegue</h1>
+                  <p><strong>${NombreEstudiante}</strong> · Código ${CodigoEstudiante}<br>
+                     Ingeniería de Sistemas · Universidad Francisco de Paula Santander Ocaña</p>
+                  <table>
+                    <tr><td>Origen</td><td>$ORIGEN</td></tr>
+                    <tr><td>Versión app</td><td>$APP_VERSION</td></tr>
+                    <tr><td>Instance ID</td><td>$INSTANCE_ID</td></tr>
+                    <tr><td>Zona de disponibilidad</td><td>$AZ</td></tr>
+                    <tr><td>IP privada</td><td>$PRIVATE_IP</td></tr>
+                    <tr><td>IP pública</td><td>$PUBLIC_IP</td></tr>
+                    <tr><td>Fecha despliegue</td><td>$FECHA</td></tr>
+                    <tr><td>Resultado</td><td>$RESULTADO</td></tr>
+                  </table>
+                  <p><a href="/">Ir a la aplicación</a> · <a href="${RepoUrl}">Ver el repositorio</a></p>
+                  <footer>Docente: Wilder Andrés Duarte Neira</footer>
+                </div>
+              </body>
+              </html>
+              EOF
+              chown -R apache:apache /var/www/html
+              log "FIN | resultado=$RESULTADO | ip_publica=$PUBLIC_IP | status.html generado"
+
+              # Subida de logs a S3
+              systemctl status httpd --no-pager
+              cat /var/log/httpd/error_log 2>/dev/null | tail -n 50
+              TS=$(date '+%Y%m%d-%H%M%S')
+              aws s3 cp $DEPLOY_LOG "s3://$BUCKET/logs/deploy/$ORIGEN-$INSTANCE_ID-$TS.log" --region "$REGION"
+              aws s3 cp $DEBUG_LOG "s3://$BUCKET/logs/debug/$ORIGEN-$INSTANCE_ID-$TS.log" --region "$REGION"
+              SCRIPT
+              chmod +x /usr/local/bin/deploy-app.sh
+
+              # ---------- 2. Servicio systemd: ejecuta el despliegue en cada arranque ----------
+              cat > /etc/systemd/system/deploy-app.service <<'UNIT'
+              [Unit]
+              Description=Despliegue de la app web desde S3
+              After=network-online.target
+              Wants=network-online.target
+              [Service]
+              Type=oneshot
+              ExecStart=/usr/local/bin/deploy-app.sh
+              [Install]
+              WantedBy=multi-user.target
+              UNIT
+              systemctl daemon-reload
+              systemctl enable deploy-app.service
+              systemctl start deploy-app.service
+            - BucketName: { 'Fn::ImportValue': !Sub '${Sufijo}-BucketName' }
+
+  # ---------------- Target Group ----------------
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub TG-${Sufijo}
+      VpcId: !Ref VpcId
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /index.html
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher:
+        HttpCode: '200'
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+  # ---------------- Application Load Balancer ----------------
+  ALB:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub ALB-${Sufijo}
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      Subnets: !Ref SubnetIds
+      SecurityGroups:
+        - { 'Fn::ImportValue': !Sub '${Sufijo}-ALBSG' }
+      Tags:
+        - Key: Name
+          Value: !Sub ALB-${Sufijo}
+
+  HTTPListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ALB
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  # ---------------- Auto Scaling Group ----------------
+  ASG:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: HTTPListener
+    Properties:
+      AutoScalingGroupName: !Sub ASG-${Sufijo}
+      VPCZoneIdentifier: !Ref SubnetIds
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      MinSize: '2'
+      MaxSize: '4'
+      DesiredCapacity: '2'
+      TargetGroupARNs:
+        - !Ref TargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 180
+      Tags:
+        - Key: Name
+          Value: !Sub EC2-ASG-${Sufijo}
+          PropagateAtLaunch: true
+
+  # ---------------- Warm Pool ----------------
+  # Instancias pre-inicializadas y DETENIDAS, listas para entrar rapido al ASG
+  WarmPool:
+    Type: AWS::AutoScaling::WarmPool
+    Properties:
+      AutoScalingGroupName: !Ref ASG
+      MinSize: 1
+      PoolState: Stopped
+      InstanceReusePolicy:
+        ReuseOnScaleIn: true
+
+Outputs:
+  ALBDNS:
+    Description: DNS publico del ALB
+    Value: !GetAtt ALB.DNSName
+  ALBURL:
+    Description: URL del sitio balanceado
+    Value: !Sub http://${ALB.DNSName}/
+  ALBStatusURL:
+    Description: Recargar varias veces para ver como cambia la instancia que responde
+    Value: !Sub http://${ALB.DNSName}/status.html
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+  ASGName:
+    Description: Nombre del Auto Scaling Group
+    Value: !Ref ASG
+    Export:
+      Name: !Sub ${Sufijo}-ASGName
+  LaunchTemplateId:
+    Value: !Ref LaunchTemplate
+    Export:
+      Name: !Sub ${Sufijo}-LaunchTemplateId
+  LaunchTemplateVersion:
+    Description: Version del Launch Template creada por este stack
+    Value: !GetAtt LaunchTemplate.LatestVersionNumber
