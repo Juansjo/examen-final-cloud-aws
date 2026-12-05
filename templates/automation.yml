@@ -4,26 +4,30 @@ Description: >-
   creacion de la version 2 del Launch Template y actualizacion del ASG a esa version.
 
 Parameters:
-   Sufijo:
+  Sufijo:
     Type: String
-    Description: Identificador del proyecto y los integrantes
-    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+    Default: Juan-Perez-Juan-Arevalo
+
   ZonaHoraria:
     Type: String
     Default: America/Bogota
-  # Formato cron: minuto hora dia mes dia_semana (hora de Colombia)
+
   CronIncremento1:
     Type: String
     Default: '0 8 * * *'
+
   CronIncremento2:
     Type: String
     Default: '0 12 * * *'
+
   CronReduccion1:
     Type: String
     Default: '0 18 * * *'
+
   CronReduccion2:
     Type: String
     Default: '0 22 * * *'
+
   NuevaVersionApp:
     Type: String
     Default: v2

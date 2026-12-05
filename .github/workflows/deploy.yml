@@ -7,12 +7,15 @@ on:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
-  SUFIJO: Juan-Diego-Arevalo-Arevalo-0191983_Juan-Jose-Perez-Gomez-0191923          # Nombre-Apellido (sin tildes ni espacios). En pareja: Juan-Perez-<Nombre>-<Apellido>
+  SUFIJO: Juan-Perez-Juan-Arevalo        # Nombre-Apellido (sin tildes ni espacios). En pareja: Juan-Perez-<Nombre>-<Apellido>
 
 jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: github.ref == 'refs/heads/main'   # doble candado: aunque lo lancen a mano desde otra rama, no corre
     environment: production               # environment con regla "solo rama main"
 
@@ -23,11 +26,12 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          # Solo si usan credenciales temporales (AWS Academy / Learner Lab):
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActionsDeploy
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
 
       - name: Validar las plantillas
         run: |

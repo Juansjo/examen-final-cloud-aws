@@ -9,13 +9,16 @@ on:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
-  SUFIJO: Juan-Diego-Arevalo-Arevalo-0191983_Juan-Jose-Perez-Gomez-0191923          # debe ser igual al de deploy.yml
+  SUFIJO: Juan-Perez-Juan-Arevalo          # debe ser igual al de deploy.yml
   STACK_TALLER: proyecto-web-iac   # stack del taller anterior (template.yaml)
 
 jobs:
   destroy:
     name: Destroy
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: github.ref == 'refs/heads/main' && github.event.inputs.confirmar == 'ELIMINAR'
     environment: production
 
@@ -23,11 +26,9 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          # Solo si usan credenciales temporales (AWS Academy / Learner Lab):
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActionsDestroy
 
       # Orden INVERSO al despliegue: primero los stacks que importan valores de otros
       - name: Delete Automation Stack
@@ -58,7 +59,7 @@ jobs:
       - name: Vaciar bucket S3
         run: |
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          BUCKET="s3-$(echo $SUFIJO | tr 'A-Z' 'a-z')-$ACCOUNT_ID"
+          BUCKET="examen-final-cloud"
           aws s3 rm s3://$BUCKET --recursive || echo "Bucket ya vacio o inexistente"
 
       - name: Delete S3 Stack

@@ -2,27 +2,33 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: Stack 5 - Balanceo y Escalabilidad. ALB + Target Group + Launch Template + Auto Scaling Group (2 AZ) + Warm Pool.
 
 Parameters:
- Sufijo:
-  Type: String
-  Description: Identificador del proyecto y los integrantes
-  Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+  Sufijo:
+    Type: String
+    Default: Juan-Perez-Juan-Arevalo
+
   VpcId:
     Type: AWS::EC2::VPC::Id
+
   SubnetIds:
     Type: List<AWS::EC2::Subnet::Id>
     Description: Minimo 2 subredes publicas en AZ distintas.
+
   InstanceType:
     Type: String
     Default: t3.micro
+
   NombreEstudiante:
     Type: String
     Default: Juan Diego Arevalo Arevalo y Juan Jose Perez Gomez
+
   CodigoEstudiante:
     Type: String
     Default: '0191983-0191923'
+
   RepoUrl:
     Type: String
     Default: https://github.com/Juansjo/examen-final-cloud-aws.git
+
   LatestAmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
