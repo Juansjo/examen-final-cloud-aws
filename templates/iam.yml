@@ -4,7 +4,8 @@ Description: Stack 2 - IAM Security. Politica de minimo privilegio, rol e Instan
 Parameters:
   Sufijo:
     Type: String
-    Description: Juan-Diego-Arevalo-Arevalo_Juan-Jose-Perez-Gomez
+    Description: Identificador del proyecto y los integrantes
+    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
 
 Resources:
 
