@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Stack 3 - Security. Security Groups para la EC2 publica, el ALB y las instancias del ASG.
+
+Parameters:
+    Sufijo:
+    Type: String
+    Description: Identificador del proyecto y los integrantes
+    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC donde se crean los recursos (la VPC por defecto).
+
+Resources:
+
+  # SG de la EC2 estatica: HTTP abierto a Internet
+  EC2PublicSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub SG-EC2-${Sufijo}
+      GroupDescription: HTTP publico para la EC2 con Elastic IP
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP desde Internet
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub SG-EC2-${Sufijo}
+
+  # SG del Application Load Balancer: HTTP abierto a Internet
+  ALBSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub SG-ALB-${Sufijo}
+      GroupDescription: HTTP publico hacia el Application Load Balancer
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP desde Internet
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub SG-ALB-${Sufijo}
+
+  # SG de las instancias del ASG: SOLO reciben trafico que venga del ALB
+  ASGInstancesSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub SG-ASG-${Sufijo}
+      GroupDescription: HTTP solo desde el ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP solo desde el SG del ALB
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref ALBSG
+      Tags:
+        - Key: Name
+          Value: !Sub SG-ASG-${Sufijo}
+
+Outputs:
+  EC2SecurityGroupId:
+    Description: SG de la EC2 publica
+    Value: !Ref EC2PublicSG
+    Export:
+      Name: !Sub ${Sufijo}-EC2SG
+  ALBSecurityGroupId:
+    Description: SG del ALB
+    Value: !Ref ALBSG
+    Export:
+      Name: !Sub ${Sufijo}-ALBSG
+  ASGSecurityGroupId:
+    Description: SG de las instancias del ASG
+    Value: !Ref ASGInstancesSG
+    Export:
+      Name: !Sub ${Sufijo}-ASGSG

@@ -1,0 +1,78 @@
+name: Destroy Infraestructura AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Escribe ELIMINAR para borrar los 6 stacks y todos sus recursos'
+        required: true
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  SUFIJO: Juan-Diego-Arevalo-Arevalo-0191983_Juan-Jose-Perez-Gomez-0191923          # debe ser igual al de deploy.yml
+  STACK_TALLER: proyecto-web-iac   # stack del taller anterior (template.yaml)
+
+jobs:
+  destroy:
+    name: Destroy
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirmar == 'ELIMINAR'
+    environment: production
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # Solo si usan credenciales temporales (AWS Academy / Learner Lab):
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Orden INVERSO al despliegue: primero los stacks que importan valores de otros
+      - name: Delete Automation Stack
+        run: |
+          aws cloudformation delete-stack --stack-name Automation-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name Automation-$SUFIJO
+
+      - name: Delete ALB-ASG Stack
+        run: |
+          aws cloudformation delete-stack --stack-name ALB-ASG-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name ALB-ASG-$SUFIJO
+
+      - name: Delete EC2 Stack
+        run: |
+          aws cloudformation delete-stack --stack-name EC2-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name EC2-$SUFIJO
+
+      - name: Delete Security Stack
+        run: |
+          aws cloudformation delete-stack --stack-name SecurityGroups-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name SecurityGroups-$SUFIJO
+
+      - name: Delete IAM Stack
+        run: |
+          aws cloudformation delete-stack --stack-name IAM-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name IAM-$SUFIJO
+
+      - name: Vaciar bucket S3
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          BUCKET="s3-$(echo $SUFIJO | tr 'A-Z' 'a-z')-$ACCOUNT_ID"
+          aws s3 rm s3://$BUCKET --recursive || echo "Bucket ya vacio o inexistente"
+
+      - name: Delete S3 Stack
+        run: |
+          aws cloudformation delete-stack --stack-name S3-$SUFIJO
+          aws cloudformation wait stack-delete-complete --stack-name S3-$SUFIJO
+          echo "Infraestructura del examen eliminada por completo"
+
+      - name: Eliminar stack del taller anterior (si existe)
+        run: |
+          if aws cloudformation describe-stacks --stack-name $STACK_TALLER > /dev/null 2>&1; then
+            echo "Eliminando $STACK_TALLER (EC2 + Security Group del taller)..."
+            aws cloudformation delete-stack --stack-name $STACK_TALLER
+            aws cloudformation wait stack-delete-complete --stack-name $STACK_TALLER
+          else
+            echo "$STACK_TALLER no existe, nada que borrar"
+          fi
