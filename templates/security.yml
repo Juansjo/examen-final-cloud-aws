@@ -2,10 +2,10 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: Stack 3 - Security. Security Groups para la EC2 publica, el ALB y las instancias del ASG.
 
 Parameters:
-    Sufijo:
+  Sufijo:
     Type: String
-    Description: Identificador del proyecto y los integrantes
-    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+    Default: Juan-Perez-Juan-Arevalo
+
   VpcId:
     Type: AWS::EC2::VPC::Id
     Description: VPC donde se crean los recursos (la VPC por defecto).

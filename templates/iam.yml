@@ -2,10 +2,9 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: Stack 2 - IAM Security. Politica de minimo privilegio, rol e Instance Profile para que las EC2 lean la app y escriban logs en S3.
 
 Parameters:
-  Sufijo:
-    Type: String
-    Description: Identificador del proyecto y los integrantes
-    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+ Sufijo:
+  Type: String
+  Default: Juan-Perez-Juan-Arevalo
 
 Resources:
 

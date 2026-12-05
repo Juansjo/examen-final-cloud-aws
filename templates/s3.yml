@@ -5,8 +5,7 @@ Description: Stack 1 - S3 Storage. Bucket privado para la app web y los logs.
 Parameters:
   Sufijo:
     Type: String
-    Description: Identificador del proyecto y los integrantes
-    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+    Default: Juan-Perez-Juan-Arevalo
 
   NombreBucket:
     Type: String
