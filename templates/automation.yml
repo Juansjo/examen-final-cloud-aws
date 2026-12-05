@@ -1,0 +1,180 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Stack 6 - Automatizacion y Escalabilidad Programada. 2 acciones de incremento, 2 de reduccion,
+  creacion de la version 2 del Launch Template y actualizacion del ASG a esa version.
+
+Parameters:
+   Sufijo:
+    Type: String
+    Description: Identificador del proyecto y los integrantes
+    Default: Juan-Diego-Arevalo-Arevalo-0191923_Juan-Jose-Perez-Gomez-0191923
+  ZonaHoraria:
+    Type: String
+    Default: America/Bogota
+  # Formato cron: minuto hora dia mes dia_semana (hora de Colombia)
+  CronIncremento1:
+    Type: String
+    Default: '0 8 * * *'
+  CronIncremento2:
+    Type: String
+    Default: '0 12 * * *'
+  CronReduccion1:
+    Type: String
+    Default: '0 18 * * *'
+  CronReduccion2:
+    Type: String
+    Default: '0 22 * * *'
+  NuevaVersionApp:
+    Type: String
+    Default: v2
+    Description: Texto que reemplaza APP_VERSION="v1" en el UserData de la version 2.
+
+Resources:
+
+  # ================= ACCIONES PROGRAMADAS =================
+  ScaleUpManana:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
+      Recurrence: !Ref CronIncremento1
+      TimeZone: !Ref ZonaHoraria
+      MinSize: 2
+      MaxSize: 4
+      DesiredCapacity: 3
+
+  ScaleUpMediodia:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
+      Recurrence: !Ref CronIncremento2
+      TimeZone: !Ref ZonaHoraria
+      MinSize: 2
+      MaxSize: 4
+      DesiredCapacity: 4
+
+  ScaleDownTarde:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
+      Recurrence: !Ref CronReduccion1
+      TimeZone: !Ref ZonaHoraria
+      MinSize: 2
+      MaxSize: 4
+      DesiredCapacity: 2
+
+  ScaleDownNoche:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
+      Recurrence: !Ref CronReduccion2
+      TimeZone: !Ref ZonaHoraria
+      MinSize: 2
+      MaxSize: 4
+      DesiredCapacity: 2
+
+  # ================= LAUNCH TEMPLATE VERSION 2 =================
+  # CloudFormation no tiene un recurso "LaunchTemplateVersion" para un Launch Template de OTRO stack,
+  # por eso se usa un Custom Resource (Lambda) que:
+  #   1) crea la version 2 a partir de la version 1 cambiando APP_VERSION en el UserData,
+  #   2) actualiza el ASG para usar la version 2,
+  #   3) inicia un Instance Refresh para reemplazar las instancias por unas con la v2.
+  LTVersionLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LaunchTemplateV2
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeLaunchTemplates
+                  - ec2:DescribeLaunchTemplateVersions
+                  - ec2:CreateLaunchTemplateVersion
+                  - ec2:RunInstances
+                  - ec2:CreateTags
+                  - ec2:DescribeImages
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeSecurityGroups
+                  - autoscaling:UpdateAutoScalingGroup
+                  - autoscaling:StartInstanceRefresh
+                  - autoscaling:DescribeAutoScalingGroups
+                Resource: '*'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: { 'Fn::ImportValue': !Sub '${Sufijo}-RoleArn' }
+
+  LTVersionFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub LT-V2-${Sufijo}
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 120
+      Role: !GetAtt LTVersionLambdaRole.Arn
+      Code:
+        ZipFile: |
+          import base64, boto3, cfnresponse
+          ec2 = boto3.client('ec2')
+          asg = boto3.client('autoscaling')
+
+          def handler(event, context):
+              print(event)
+              pid = event.get('PhysicalResourceId', 'lt-version-pendiente')
+              try:
+                  if event['RequestType'] == 'Delete':
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, pid)
+                      return
+                  p = event['ResourceProperties']
+                  lt_id, asg_name, version_app = p['LaunchTemplateId'], p['AsgName'], p['AppVersion']
+                  v1 = ec2.describe_launch_template_versions(
+                      LaunchTemplateId=lt_id, Versions=['1'])['LaunchTemplateVersions'][0]
+                  ud = base64.b64decode(v1['LaunchTemplateData']['UserData']).decode()
+                  ud = ud.replace('APP_VERSION="v1"', 'APP_VERSION="%s"' % version_app)
+                  nueva = ec2.create_launch_template_version(
+                      LaunchTemplateId=lt_id, SourceVersion='1',
+                      VersionDescription='%s - creada por Automation stack' % version_app,
+                      LaunchTemplateData={'UserData': base64.b64encode(ud.encode()).decode()})
+                  num = str(nueva['LaunchTemplateVersion']['VersionNumber'])
+                  asg.update_auto_scaling_group(
+                      AutoScalingGroupName=asg_name,
+                      LaunchTemplate={'LaunchTemplateId': lt_id, 'Version': num})
+                  try:
+                      asg.start_instance_refresh(
+                          AutoScalingGroupName=asg_name,
+                          Preferences={'MinHealthyPercentage': 50, 'InstanceWarmup': 180})
+                  except Exception as e:
+                      print('Instance refresh no iniciado:', e)
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS,
+                                   {'Version': num}, '%s-v%s' % (lt_id, num))
+              except Exception as e:
+                  print('ERROR', e)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, pid, reason=str(e))
+
+  LaunchTemplateVersion2:
+    Type: Custom::LaunchTemplateVersion
+    Properties:
+      ServiceToken: !GetAtt LTVersionFunction.Arn
+      LaunchTemplateId: { 'Fn::ImportValue': !Sub '${Sufijo}-LaunchTemplateId' }
+      AsgName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
+      AppVersion: !Ref NuevaVersionApp
+
+Outputs:
+  ScheduledActions:
+    Description: Acciones programadas creadas
+    Value: !Join [', ', [!Ref ScaleUpManana, !Ref ScaleUpMediodia, !Ref ScaleDownTarde, !Ref ScaleDownNoche]]
+  LaunchTemplateId:
+    Value: { 'Fn::ImportValue': !Sub '${Sufijo}-LaunchTemplateId' }
+  LaunchTemplateNuevaVersion:
+    Description: Numero de la nueva version del Launch Template usada por el ASG
+    Value: !GetAtt LaunchTemplateVersion2.Version
+  ASGName:
+    Value: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
