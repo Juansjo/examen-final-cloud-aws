@@ -52,29 +52,30 @@ jobs:
             fi
           done
 
-      - name: Obtener VPC, subredes y nombre del bucket
+      - name: Obtener VPC y subredes
         run: |
-          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
           VPC_ID=$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text)
           SUBNETS=$(aws ec2 describe-subnets \
             --filters Name=vpc-id,Values=$VPC_ID Name=default-for-az,Values=true \
                       Name=availability-zone,Values=${AWS_REGION}a,${AWS_REGION}b \
             --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
           SUBNET_1=$(echo $SUBNETS | cut -d',' -f1)
-          BUCKET="examen-final-cloud"
           echo "VPC_ID=$VPC_ID"       >> $GITHUB_ENV
           echo "SUBNETS=$SUBNETS"     >> $GITHUB_ENV
           echo "SUBNET_1=$SUBNET_1"   >> $GITHUB_ENV
-          echo "BUCKET=$BUCKET"       >> $GITHUB_ENV
-          echo "VPC: $VPC_ID | Subredes: $SUBNETS | Bucket: $BUCKET"
+          echo "VPC: $VPC_ID | Subredes: $SUBNETS"
 
       - name: Deploy S3 Stack
         run: |
           aws cloudformation deploy \
             --template-file templates/s3.yml \
             --stack-name S3-$SUFIJO \
-            --parameter-overrides Sufijo=$SUFIJO NombreBucket=$BUCKET \
+            --parameter-overrides Sufijo=$SUFIJO \
             --no-fail-on-empty-changeset
+          BUCKET=$(aws cloudformation describe-stacks --stack-name S3-$SUFIJO \
+            --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
+          echo "BUCKET=$BUCKET" >> $GITHUB_ENV
+          echo "Bucket creado por CloudFormation: $BUCKET"
 
       - name: Subir aplicacion web y crear carpetas de logs
         run: |
