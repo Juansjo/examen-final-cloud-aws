@@ -126,16 +126,32 @@ Resources:
       Role: !GetAtt LTVersionLambdaRole.Arn
       Code:
         ZipFile: |
-          import base64, boto3, cfnresponse
+          import base64, json, urllib.request, boto3
           ec2 = boto3.client('ec2')
           asg = boto3.client('autoscaling')
 
+          def responder(event, context, status, data, pid, reason=''):
+              # Respuesta a CloudFormation sin el modulo cfnresponse (usa solo la libreria estandar)
+              body = json.dumps({
+                  'Status': status,
+                  'Reason': (reason or 'Ver CloudWatch Logs: ' + context.log_stream_name)[:500],
+                  'PhysicalResourceId': pid,
+                  'StackId': event['StackId'],
+                  'RequestId': event['RequestId'],
+                  'LogicalResourceId': event['LogicalResourceId'],
+                  'Data': data,
+              }).encode()
+              req = urllib.request.Request(event['ResponseURL'], data=body, method='PUT',
+                                           headers={'Content-Type': '', 'Content-Length': str(len(body))})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  print('Respuesta enviada a CloudFormation:', status, r.status)
+
           def handler(event, context):
-              print(event)
+              print(json.dumps(event))
               pid = event.get('PhysicalResourceId', 'lt-version-pendiente')
               try:
                   if event['RequestType'] == 'Delete':
-                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, pid)
+                      responder(event, context, 'SUCCESS', {}, pid)
                       return
                   p = event['ResourceProperties']
                   lt_id, asg_name, version_app = p['LaunchTemplateId'], p['AsgName'], p['AppVersion']
@@ -157,16 +173,17 @@ Resources:
                           Preferences={'MinHealthyPercentage': 50, 'InstanceWarmup': 180})
                   except Exception as e:
                       print('Instance refresh no iniciado:', e)
-                  cfnresponse.send(event, context, cfnresponse.SUCCESS,
-                                   {'Version': num}, '%s-v%s' % (lt_id, num))
+                  responder(event, context, 'SUCCESS', {'Version': num}, '%s-v%s' % (lt_id, num))
               except Exception as e:
                   print('ERROR', e)
-                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, pid, reason=str(e))
+                  responder(event, context, 'FAILED', {}, pid, reason=str(e))
 
   LaunchTemplateVersion2:
     Type: Custom::LaunchTemplateVersion
     Properties:
       ServiceToken: !GetAtt LTVersionFunction.Arn
+      # Si la Lambda no responde en 5 minutos, CloudFormation falla en vez de esperar 1 hora
+      ServiceTimeout: 300
       LaunchTemplateId: { 'Fn::ImportValue': !Sub '${Sufijo}-LaunchTemplateId' }
       AsgName: { 'Fn::ImportValue': !Sub '${Sufijo}-ASGName' }
       AppVersion: !Ref NuevaVersionApp

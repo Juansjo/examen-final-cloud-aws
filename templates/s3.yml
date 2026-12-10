@@ -1,6 +1,5 @@
-
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Stack 1 - S3 Storage. Bucket privado para la app web y los logs.
+Description: Stack 1 - S3 Storage. Bucket privado creado por CloudFormation para la app web (app/) y los logs (logs/deploy/, logs/debug/).
 
 Parameters:
   Sufijo:
@@ -9,15 +8,44 @@ Parameters:
 
   NombreBucket:
     Type: String
-    Description: Nombre del bucket S3 existente
-    Default: examen-final-cloud
+    Description: Nombre del bucket S3 (minusculas, unico en AWS). Incluye los nombres de los estudiantes.
+    Default: examen-final-cloud-juan-perez-juan-arevalo
     AllowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
 
 Resources:
+
+  # ---------------- Bucket S3 privado ----------------
+  AppBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref NombreBucket
+      # Bloquea cualquier acceso publico a los objetos
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # Cifrado en reposo con claves administradas por S3
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Desactiva las ACL: el dueno del bucket es dueno de todos los objetos
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      Tags:
+        - Key: Name
+          Value: !Sub S3-${Sufijo}
+        - Key: Proyecto
+          Value: Examen-Final-Cloud
+
+  # ---------------- Politica del bucket ----------------
+  # Rechaza cualquier peticion que no use HTTPS
   AppBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
-      Bucket: !Ref NombreBucket
+      Bucket: !Ref AppBucket
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -26,8 +54,8 @@ Resources:
             Principal: '*'
             Action: 's3:*'
             Resource:
-              - !Sub 'arn:aws:s3:::${NombreBucket}'
-              - !Sub 'arn:aws:s3:::${NombreBucket}/*'
+              - !GetAtt AppBucket.Arn
+              - !Sub '${AppBucket.Arn}/*'
             Condition:
               Bool:
                 aws:SecureTransport: 'false'
@@ -35,24 +63,24 @@ Resources:
 Outputs:
   BucketName:
     Description: Nombre del bucket
-    Value: !Ref NombreBucket
+    Value: !Ref AppBucket
     Export:
       Name: !Sub '${Sufijo}-BucketName'
 
   BucketArn:
     Description: ARN del bucket
-    Value: !Sub 'arn:aws:s3:::${NombreBucket}'
+    Value: !GetAtt AppBucket.Arn
     Export:
       Name: !Sub '${Sufijo}-BucketArn'
 
   AppPrefix:
     Description: Ubicacion de la aplicacion
-    Value: !Sub 's3://${NombreBucket}/app/'
+    Value: !Sub 's3://${AppBucket}/app/'
 
   LogsDeployPrefix:
     Description: Ubicacion de logs de despliegue
-    Value: !Sub 's3://${NombreBucket}/logs/deploy/'
+    Value: !Sub 's3://${AppBucket}/logs/deploy/'
 
   LogsDebugPrefix:
     Description: Ubicacion de logs de depuracion
-    Value: !Sub 's3://${NombreBucket}/logs/debug/'
+    Value: !Sub 's3://${AppBucket}/logs/debug/'

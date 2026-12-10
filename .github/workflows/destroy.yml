@@ -56,11 +56,18 @@ jobs:
           aws cloudformation delete-stack --stack-name IAM-$SUFIJO
           aws cloudformation wait stack-delete-complete --stack-name IAM-$SUFIJO
 
+      # Se vacia SOLO el bucket creado por el stack S3 (se lee de su Output)
       - name: Vaciar bucket S3
         run: |
-          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          BUCKET="examen-final-cloud"
-          aws s3 rm s3://$BUCKET --recursive || echo "Bucket ya vacio o inexistente"
+          BUCKET=$(aws cloudformation describe-stacks --stack-name S3-$SUFIJO \
+            --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" \
+            --output text 2>/dev/null || echo "")
+          if [ -n "$BUCKET" ] && [ "$BUCKET" != "None" ]; then
+            echo "Vaciando s3://$BUCKET"
+            aws s3 rm s3://$BUCKET --recursive
+          else
+            echo "El stack S3-$SUFIJO no existe o no tiene bucket: nada que vaciar"
+          fi
 
       - name: Delete S3 Stack
         run: |
