@@ -9,37 +9,15 @@ Parameters:
 
   NombreBucket:
     Type: String
-    Description: Nombre del bucket S3
+    Description: Nombre del bucket S3 existente
     Default: examen-final-cloud
     AllowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
 
 Resources:
-  AppBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Ref NombreBucket
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      OwnershipControls:
-        Rules:
-          - ObjectOwnership: BucketOwnerEnforced
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      Tags:
-        - Key: Name
-          Value: !Sub S3-${Sufijo}
-        - Key: Proyecto
-          Value: Examen-Final-Cloud
-
   AppBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
-      Bucket: !Ref AppBucket
+      Bucket: !Ref NombreBucket
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -48,8 +26,8 @@ Resources:
             Principal: '*'
             Action: 's3:*'
             Resource:
-              - !GetAtt AppBucket.Arn
-              - !Sub '${AppBucket.Arn}/*'
+              - !Sub 'arn:aws:s3:::${NombreBucket}'
+              - !Sub 'arn:aws:s3:::${NombreBucket}/*'
             Condition:
               Bool:
                 aws:SecureTransport: 'false'
@@ -57,24 +35,24 @@ Resources:
 Outputs:
   BucketName:
     Description: Nombre del bucket
-    Value: !Ref AppBucket
+    Value: !Ref NombreBucket
     Export:
       Name: !Sub '${Sufijo}-BucketName'
 
   BucketArn:
     Description: ARN del bucket
-    Value: !GetAtt AppBucket.Arn
+    Value: !Sub 'arn:aws:s3:::${NombreBucket}'
     Export:
       Name: !Sub '${Sufijo}-BucketArn'
 
   AppPrefix:
     Description: Ubicacion de la aplicacion
-    Value: !Sub 's3://${AppBucket}/app/'
+    Value: !Sub 's3://${NombreBucket}/app/'
 
   LogsDeployPrefix:
     Description: Ubicacion de logs de despliegue
-    Value: !Sub 's3://${AppBucket}/logs/deploy/'
+    Value: !Sub 's3://${NombreBucket}/logs/deploy/'
 
   LogsDebugPrefix:
     Description: Ubicacion de logs de depuracion
-    Value: !Sub 's3://${AppBucket}/logs/debug/'
+    Value: !Sub 's3://${NombreBucket}/logs/debug/'
